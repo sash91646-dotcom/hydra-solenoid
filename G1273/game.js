@@ -1637,6 +1637,35 @@
       drawSolenoidNode(n, n.state === "selected", n.id === state.hoverNode);
     }
 
+    // Progressive EMP telegraph on the most recently used switch before discharge
+    if (
+      state.mode === "playing" &&
+      !state.starterMode &&
+      state.empTimer <= 2.4 &&
+      state.lastUsedNode >= 0
+    ) {
+      const target = state.nodes[state.lastUsedNode];
+      if (target && target.empLockTimer <= 0) {
+        const urgency = 1 - Math.max(0, state.empTimer / 2.4);
+        const pulse = 0.55 + 0.45 * Math.sin(state.time * (10 + urgency * 12));
+        ctx.save();
+        ctx.translate(target.x, target.y);
+        ctx.strokeStyle = `rgba(114, 230, 255, ${0.45 + urgency * 0.5 * pulse})`;
+        ctx.lineWidth = 2.5 + urgency * 1.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, CONFIG.radii.solenoid + 11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = "800 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.fillStyle = "#8df0ff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(`EMP IN ${state.empTimer.toFixed(1)}s`, 0, -CONFIG.radii.solenoid - 13);
+        ctx.restore();
+      }
+    }
+
     // Short first-interaction callout hint (removed immediately after first success)
     if (state.mode === "playing" && state.firstHintActive && activeTargetId >= 0) {
       drawFirstInteractionHint(state.nodes[activeTargetId]);
