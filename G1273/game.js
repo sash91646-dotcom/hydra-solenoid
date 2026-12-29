@@ -1342,39 +1342,102 @@
     ctx.restore();
   }
 
+  // Offscreen cached sandstone delta terrain backdrop (single blit per frame)
+  let backdropCanvas = null;
+  function buildBackdropCanvas() {
+    const off = document.createElement("canvas");
+    off.width = WORLD_W;
+    off.height = WORLD_H;
+    const bctx = off.getContext("2d");
+
+    // 1) Calm recessed alluvial gradient
+    const bgGrad = bctx.createRadialGradient(HUB_X, HUB_Y, 40, HUB_X, HUB_Y, 620);
+    bgGrad.addColorStop(0, CONFIG.palette.bgInner);
+    bgGrad.addColorStop(0.68, CONFIG.palette.bgMid);
+    bgGrad.addColorStop(1, CONFIG.palette.bgOuter);
+    bctx.fillStyle = bgGrad;
+    bctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    // 2) Topographic sandstone terrace contours flanking the delta
+    bctx.save();
+    for (let i = 0; i < 4; i++) {
+      bctx.beginPath();
+      bctx.ellipse(HUB_X, HUB_Y, 210 + i * 115, 115 + i * 68, 0, 0, Math.PI * 2);
+      bctx.fillStyle = `rgba(176, 152, 108, ${0.022 - i * 0.003})`;
+      bctx.fill();
+      bctx.strokeStyle = `rgba(196, 173, 128, ${0.055 - i * 0.008})`;
+      bctx.lineWidth = 1;
+      bctx.stroke();
+    }
+
+    // 3) Quiet alluvial dry-bank shelves (north & south)
+    const shelves = [
+      { x: 110, y: 42, rx: 145, ry: 34 },
+      { x: 850, y: 42, rx: 145, ry: 34 },
+      { x: 110, y: 498, rx: 145, ry: 34 },
+      { x: 850, y: 498, rx: 145, ry: 34 },
+      { x: 480, y: 26, rx: 190, ry: 28 },
+      { x: 480, y: 514, rx: 190, ry: 28 },
+    ];
+    for (const sh of shelves) {
+      bctx.beginPath();
+      bctx.ellipse(sh.x, sh.y, sh.rx, sh.ry, 0, 0, Math.PI * 2);
+      bctx.fillStyle = "rgba(116, 104, 78, 0.14)";
+      bctx.fill();
+      bctx.strokeStyle = "rgba(196, 173, 128, 0.07)";
+      bctx.lineWidth = 1;
+      bctx.stroke();
+    }
+    bctx.restore();
+
+    // 4) Soft pebble & sandstone scatter from pre-seeded environment rocks
+    for (const r of state.backgroundRocks) {
+      bctx.beginPath();
+      bctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      bctx.fillStyle = `rgba(196, 173, 128, ${r.alpha})`;
+      bctx.fill();
+    }
+    // Fine grain speckles for tactile stone feel
+    let seed = 1273;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    bctx.fillStyle = "rgba(218, 198, 152, 0.055)";
+    for (let i = 0; i < 180; i++) {
+      bctx.fillRect(rand() * WORLD_W, rand() * WORLD_H, 1.5, 1.5);
+    }
+
+    // 5) Engineering blueprint survey grid
+    bctx.strokeStyle = "rgba(130, 188, 190, 0.045)";
+    bctx.lineWidth = 1;
+    const step = CONFIG.world.gridStep;
+    for (let x = step; x < WORLD_W; x += step) {
+      bctx.beginPath(); bctx.moveTo(x, 0); bctx.lineTo(x, WORLD_H); bctx.stroke();
+    }
+    for (let y = step; y < WORLD_H; y += step) {
+      bctx.beginPath(); bctx.moveTo(0, y); bctx.lineTo(WORLD_W, y); bctx.stroke();
+    }
+
+    return off;
+  }
+
   function render() {
     ctx.save();
 
-    // Recessed, low-contrast calm alluvial delta background (separates from usable objects)
-    const bgGrad = ctx.createRadialGradient(HUB_X, HUB_Y, 40, HUB_X, HUB_Y, 620);
-    bgGrad.addColorStop(0, "#122b33");
-    bgGrad.addColorStop(0.68, "#0a1b22");
-    bgGrad.addColorStop(1, "#061015");
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    if (!backdropCanvas) {
+      backdropCanvas = buildBackdropCanvas();
+    }
 
     // Subtle micro-shake
     if (state.shake > 0) {
+      ctx.fillStyle = CONFIG.palette.bgOuter;
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
       ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
     }
 
-    // Alluvial stone texture dots
-    for (const r of state.backgroundRocks) {
-      ctx.beginPath();
-      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(196, 173, 128, ${r.alpha})`;
-      ctx.fill();
-    }
-
-    // Engineering blueprint grid
-    ctx.strokeStyle = "rgba(130, 188, 190, 0.05)";
-    ctx.lineWidth = 1;
-    for (let x = 60; x < WORLD_W; x += 60) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, WORLD_H); ctx.stroke();
-    }
-    for (let y = 60; y < WORLD_H; y += 60) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD_W, y); ctx.stroke();
-    }
+    // Single fast blit of the layered sandstone delta backdrop
+    ctx.drawImage(backdropCanvas, 0, 0);
 
     // Cross-braid secondary stone channels
     ctx.lineCap = "round";
