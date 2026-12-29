@@ -58,6 +58,7 @@
     }),
     storage: Object.freeze({
       bestScoreKey: "hydra_solenoid_best",
+      statsKey: "hydra_solenoid_stats",
     }),
   });
 
@@ -101,6 +102,25 @@
   function saveBestScore(val) {
     try {
       localStorage.setItem(CONFIG.storage.bestScoreKey, String(val));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  function loadLifetimeStats() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CONFIG.storage.statsKey) || "{}");
+      return {
+        bestStage: Number.isFinite(parsed.bestStage) ? parsed.bestStage : 1,
+        bestCombo: Number.isFinite(parsed.bestCombo) ? parsed.bestCombo : 1,
+        totalPerfects: Number.isFinite(parsed.totalPerfects) ? parsed.totalPerfects : 0,
+      };
+    } catch {
+      return { bestStage: 1, bestCombo: 1, totalPerfects: 0 };
+    }
+  }
+  function saveLifetimeStats(st) {
+    try {
+      localStorage.setItem(CONFIG.storage.statsKey, JSON.stringify(st));
     } catch {
       // ignore storage errors
     }
@@ -697,6 +717,11 @@
       state.bestScore = state.score;
       saveBestScore(state.bestScore);
     }
+    const life = loadLifetimeStats();
+    life.bestStage = Math.max(life.bestStage, state.wave);
+    life.bestCombo = Math.max(life.bestCombo, state.maxCombo);
+    life.totalPerfects += state.stats.perfect;
+    saveLifetimeStats(life);
     finalScore.textContent = String(state.score);
     finalBest.textContent = String(state.bestScore);
     finalWave.textContent = String(state.wave);
