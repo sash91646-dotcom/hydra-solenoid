@@ -914,6 +914,67 @@
     return -1;
   }
 
+  // ---------------------------------------------------------------------------
+  // Unified Input State & Action Dispatcher
+  // Both keyboard and pointer inputs map to the exact same action handlers.
+  // Held input is cleared automatically on window blur / visibility change.
+  // ---------------------------------------------------------------------------
+  const inputState = {
+    heldKeys: new Set(),
+    pointerDown: false,
+    lastInputSource: "none", // "keyboard" | "pointer"
+    lastAction: "none",
+  };
+
+  function clearHeldInput() {
+    inputState.heldKeys.clear();
+    inputState.pointerDown = false;
+    state.hoverNode = -1;
+  }
+
+  function isInsideHub(lx, ly) {
+    const dx = lx - HUB_X;
+    const dy = ly - HUB_Y;
+    return dx * dx + dy * dy <= 56 * 56;
+  }
+
+  function dispatchAction(action, payload = null, source = "pointer") {
+    inputState.lastInputSource = source;
+    inputState.lastAction = action;
+
+    switch (action) {
+      case "start":
+      case "retry":
+        startGame();
+        return true;
+      case "pulseHighlighted": {
+        if (state.mode !== "playing") return false;
+        const targetId = state.sequence[state.seqIndex];
+        if (typeof targetId === "number") {
+          pulseSolenoid(targetId);
+          return true;
+        }
+        return false;
+      }
+      case "pulseCoil": {
+        if (state.mode !== "playing") return false;
+        if (typeof payload === "number" && payload >= 0 && payload < state.nodes.length) {
+          pulseSolenoid(payload);
+          return true;
+        }
+        return false;
+      }
+      case "toggleMute": {
+        const muted = sfx.toggleMute();
+        muteBtn.classList.toggle("muted", muted);
+        muteBtn.textContent = muted ? "OFF" : "SFX";
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
   canvas.addEventListener("pointermove", (e) => {
     const p = mapPointerToLogical(e.clientX, e.clientY);
     state.pointer.x = p.x;
@@ -925,40 +986,92 @@
 
   canvas.addEventListener("pointerleave", () => {
     state.pointer.inside = false;
+    inputState.pointerDown = false;
     state.hoverNode = -1;
     ptrReadout.textContent = "PTR —, —";
   });
 
+  canvas.addEventListener("pointerup", () => {
+    inputState.pointerDown = false;
+  });
+
+  canvas.addEventListener("pointercancel", () => {
+    clearHeldInput();
+  });
+
   canvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    inputState.pointerDown = true;
     const p = mapPointerToLogical(e.clientX, e.clientY);
     state.pointer.x = p.x;
     state.pointer.y = p.y;
     ptrReadout.textContent = `PTR ${Math.round(p.x)}, ${Math.round(p.y)}`;
     if (state.mode !== "playing") return;
+
+    // Clicking the central hub triggers the exact same action as pressing Space
+    if (isInsideHub(p.x, p.y)) {
+      dispatchAction("pulseHighlighted", null, "pointer");
+      return;
+    }
+
     const id = findNodeAt(p.x, p.y);
-    if (id >= 0) pulseSolenoid(id);
+    if (id >= 0) {
+      dispatchAction("pulseCoil", id, "pointer");
+    }
   });
 
   window.addEventListener("keydown", (e) => {
-    if (e.repeat) return;
-    if (e.key === "Enter" && state.mode !== "playing") {
-      startGame();
+    const code = e.code || e.key;
+    if (code === "Space" || e.key === " ") {
+      e.preventDefault();
+    }
+    if (e.repeat || inputState.heldKeys.has(code)) return;
+    inputState.heldKeys.add(code);
+
+    if (code === "Space" || e.key === " ") {
+      if (state.mode === "playing") {
+        dispatchAction("pulseHighlighted", null, "keyboard");
+      } else {
+        dispatchAction("start", null, "keyboard");
+      }
       return;
     }
+
+    if (e.key === "Enter" && state.mode !== "playing") {
+      dispatchAction("start", null, "keyboard");
+      return;
+    }
+
+    if (e.key === "r" || e.key === "R") {
+      dispatchAction("retry", null, "keyboard");
+      return;
+    }
+
+    if (e.key === "m" || e.key === "M") {
+      dispatchAction("toggleMute", null, "keyboard");
+      return;
+    }
+
     const idx = parseInt(e.key, 10) - 1;
     if (idx >= 0 && idx < state.nodes.length && state.mode === "playing") {
-      pulseSolenoid(idx);
+      dispatchAction("pulseCoil", idx, "keyboard");
     }
   });
 
-  startBtn.addEventListener("click", () => startGame());
-  restartBtn.addEventListener("click", () => startGame());
-  retryBtn.addEventListener("click", () => startGame());
-  muteBtn.addEventListener("click", () => {
-    const muted = sfx.toggleMute();
-    muteBtn.classList.toggle("muted", muted);
-    muteBtn.textContent = muted ? "OFF" : "SFX";
+  window.addEventListener("keyup", (e) => {
+    const code = e.code || e.key;
+    inputState.heldKeys.delete(code);
   });
+
+  window.addEventListener("blur", clearHeldInput);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearHeldInput();
+  });
+
+  startBtn.addEventListener("click", () => dispatchAction("start", null, "pointer"));
+  restartBtn.addEventListener("click", () => dispatchAction("retry", null, "pointer"));
+  retryBtn.addEventListener("click", () => dispatchAction("retry", null, "pointer"));
+  muteBtn.addEventListener("click", () => dispatchAction("toggleMute", null, "pointer"));
 
   window.addEventListener("resize", fitCanvasToStage);
   fitCanvasToStage();
@@ -970,7 +1083,15 @@
     logicalWidth: WORLD_W,
     logicalHeight: WORLD_H,
     mapPointerToLogical,
+    dispatchAction,
+    clearHeldInput,
     reset: resetGame,
+    getInputState: () => ({
+      heldKeys: Array.from(inputState.heldKeys),
+      pointerDown: inputState.pointerDown,
+      lastInputSource: inputState.lastInputSource,
+      lastAction: inputState.lastAction,
+    }),
     getNodes: () => state.nodes.map((n) => ({ id: n.id, key: n.key, x: n.x, y: n.y, state: n.state })),
     getParts: () => ({
       solenoids: state.nodes.map((n) => ({
@@ -1537,7 +1658,10 @@
     if (targetId >= 0) {
       ctx.font = "800 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
       ctx.fillStyle = "#fff4d6";
-      ctx.fillText(NODE_LAYOUT[targetId].key, HUB_X, HUB_Y + 1);
+      ctx.fillText(NODE_LAYOUT[targetId].key, HUB_X, HUB_Y - 1);
+      ctx.font = "700 8px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.fillStyle = "rgba(246, 207, 127, 0.78)";
+      ctx.fillText("SPACE", HUB_X, HUB_Y + 14);
     } else {
       ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
       ctx.fillStyle = "#9eb9be";
