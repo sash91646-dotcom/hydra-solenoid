@@ -243,6 +243,114 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Explicit Interactive Object Factory
+  // Every interactive part carries: id, type, position, shape, state, resetValue
+  // States: "idle" | "selected" | "completed" | "locked" | "silted"
+  // ---------------------------------------------------------------------------
+  function createSolenoidPart(n) {
+    const resetValue = {
+      x: n.x,
+      y: n.y,
+      state: "idle",
+      plunger: 0,
+      glow: 0,
+      empLockTimer: 0,
+      siltTimer: 0,
+      siltLevel: 0,
+      errorFlash: 0,
+      completedInSeq: false,
+    };
+    return {
+      ...n,
+      type: "solenoid",
+      position: { x: n.x, y: n.y },
+      shape: { kind: "circle", radius: 32 },
+      state: "idle",
+      resetValue,
+      plunger: 0,
+      glow: 0,
+      empLockTimer: 0,
+      siltTimer: 0,
+      siltLevel: 0,
+      errorFlash: 0,
+      completedInSeq: false,
+    };
+  }
+
+  function createFloodgatePart(n) {
+    const offsetX = n.x < HUB_X ? 54 : -54;
+    const gx = n.x + offsetX;
+    const gy = n.y;
+    const resetValue = {
+      x: gx,
+      y: gy,
+      state: "idle",
+      openAmount: 1,
+    };
+    return {
+      id: `gate-${n.id}`,
+      nodeId: n.id,
+      type: "floodgate",
+      position: { x: gx, y: gy },
+      shape: { kind: "rect", w: 14, h: 34 },
+      state: "idle",
+      resetValue,
+      openAmount: 1,
+    };
+  }
+
+  function createEmpEmitterPart() {
+    const resetValue = {
+      x: HUB_X,
+      y: HUB_Y,
+      state: "idle",
+      timer: 8.5,
+      period: 8.5,
+      waveRadius: 0,
+      waveActive: false,
+    };
+    return {
+      id: "emp-emitter",
+      type: "empEmitter",
+      position: { x: HUB_X, y: HUB_Y },
+      shape: { kind: "ring", innerRadius: 56, outerRadius: 65 },
+      state: "idle",
+      resetValue,
+      timer: 8.5,
+      period: 8.5,
+      waveRadius: 0,
+      waveActive: false,
+    };
+  }
+
+  function buildPinLocksForSequence(sequence) {
+    const total = sequence.length;
+    const pinRadius = 48;
+    return sequence.map((nodeId, idx) => {
+      const ang = -Math.PI / 2 + (idx / Math.max(1, total)) * Math.PI * 2;
+      const px = HUB_X + Math.cos(ang) * pinRadius;
+      const py = HUB_Y + Math.sin(ang) * pinRadius;
+      const resetValue = {
+        x: px,
+        y: py,
+        state: idx === 0 ? "selected" : "idle",
+        latchOffset: 0,
+      };
+      return {
+        id: `pin-${idx}`,
+        index: idx,
+        nodeId,
+        type: "pinLock",
+        position: { x: px, y: py },
+        shape: { kind: "circle", radius: 7 },
+        state: idx === 0 ? "selected" : "idle",
+        resetValue,
+        latchOffset: 0,
+      };
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Game State
   // ---------------------------------------------------------------------------
   const state = {
@@ -262,15 +370,10 @@
     hoverNode: -1,
     pointer: { x: -1, y: -1, inside: false },
 
-    nodes: NODE_LAYOUT.map((n) => ({
-      ...n,
-      plunger: 0,
-      glow: 0,
-      empLockTimer: 0,
-      siltTimer: 0,
-      siltLevel: 0,
-      errorFlash: 0,
-    })),
+    nodes: NODE_LAYOUT.map(createSolenoidPart),
+    floodgates: NODE_LAYOUT.map(createFloodgatePart),
+    empEmitter: createEmpEmitterPart(),
+    pinLocks: [],
 
     lastUsedNode: -1,
 
@@ -340,10 +443,72 @@
     [2, 4, 5], // Calm south confluence sweep (3 -> 5 -> 6)
   ];
 
+  function syncPartStates() {
+    const activeTargetId = state.mode === "playing" ? state.sequence[state.seqIndex] : -1;
+
+    for (const n of state.nodes) {
+      if (n.empLockTimer > 0) n.state = "locked";
+      else if (n.siltTimer > 0) n.state = "silted";
+      else if (n.id === activeTargetId) n.state = "selected";
+      else if (n.completedInSeq) n.state = "completed";
+      else n.state = "idle";
+    }
+
+    for (const fg of state.floodgates) {
+      const n = state.nodes[fg.nodeId];
+      if (!n) continue;
+      if (n.siltTimer > 0) {
+        fg.state = "silted";
+        fg.openAmount = 0;
+      } else if (n.id === activeTargetId) {
+        fg.state = "selected";
+        fg.openAmount = 1;
+      } else if (n.completedInSeq) {
+        fg.state = "completed";
+        fg.openAmount = 1;
+      } else {
+        fg.state = "idle";
+        fg.openAmount = 1;
+      }
+    }
+
+    for (const pl of state.pinLocks) {
+      if (pl.index < state.seqIndex) {
+        pl.state = "completed";
+        pl.latchOffset = 1;
+      } else if (pl.index === state.seqIndex && state.mode === "playing") {
+        pl.state = "selected";
+        pl.latchOffset = 0.25;
+      } else {
+        pl.state = "idle";
+        pl.latchOffset = 0;
+      }
+    }
+
+    state.empEmitter.timer = state.empTimer;
+    state.empEmitter.period = state.empPeriod;
+    state.empEmitter.waveActive = state.empWaveActive;
+    state.empEmitter.waveRadius = state.empWaveRadius;
+    if (state.starterMode) {
+      state.empEmitter.state = "idle";
+    } else if (state.empWaveActive) {
+      state.empEmitter.state = "completed";
+    } else if (state.empTimer / state.empPeriod < 0.25) {
+      state.empEmitter.state = "selected";
+    } else {
+      state.empEmitter.state = "idle";
+    }
+  }
+
   function generateSequence() {
+    for (const n of state.nodes) {
+      n.completedInSeq = false;
+    }
     if (state.starterMode && state.starterSeqDone < STARTER_SEQUENCES.length) {
       state.sequence = STARTER_SEQUENCES[state.starterSeqDone].slice();
       state.seqIndex = 0;
+      state.pinLocks = buildPinLocksForSequence(state.sequence);
+      syncPartStates();
       syncSequenceHud();
       return;
     }
@@ -358,6 +523,8 @@
     }
     state.sequence = seq;
     state.seqIndex = 0;
+    state.pinLocks = buildPinLocksForSequence(state.sequence);
+    syncPartStates();
     syncSequenceHud();
   }
 
@@ -376,9 +543,10 @@
     state.beatPeriod = 1.15;
     state.beatPhase = 0;
     state.beatCount = 0;
-    state.empPeriod = 8.5;
-    state.empTimer = 8.5;
-    state.empWaveActive = false;
+    state.empPeriod = state.empEmitter.resetValue.period;
+    state.empTimer = state.empEmitter.resetValue.timer;
+    state.empWaveActive = state.empEmitter.resetValue.waveActive;
+    state.empWaveRadius = state.empEmitter.resetValue.waveRadius;
     state.siltCooldown = 2.6;
     state.shake = 0;
     state.hubPulse = 0;
@@ -387,16 +555,40 @@
     state.ripples = [];
     state.floatTexts = [];
 
+    // Restore every interactive part strictly from its resetValue
     for (const n of state.nodes) {
-      n.plunger = 0;
-      n.glow = 0;
-      n.empLockTimer = 0;
-      n.siltTimer = 0;
-      n.siltLevel = 0;
-      n.errorFlash = 0;
+      n.position.x = n.resetValue.x;
+      n.position.y = n.resetValue.y;
+      n.x = n.resetValue.x;
+      n.y = n.resetValue.y;
+      n.state = n.resetValue.state;
+      n.plunger = n.resetValue.plunger;
+      n.glow = n.resetValue.glow;
+      n.empLockTimer = n.resetValue.empLockTimer;
+      n.siltTimer = n.resetValue.siltTimer;
+      n.siltLevel = n.resetValue.siltLevel;
+      n.errorFlash = n.resetValue.errorFlash;
+      n.completedInSeq = n.resetValue.completedInSeq;
     }
 
+    for (const fg of state.floodgates) {
+      fg.position.x = fg.resetValue.x;
+      fg.position.y = fg.resetValue.y;
+      fg.state = fg.resetValue.state;
+      fg.openAmount = fg.resetValue.openAmount;
+    }
+
+    const er = state.empEmitter.resetValue;
+    state.empEmitter.position.x = er.x;
+    state.empEmitter.position.y = er.y;
+    state.empEmitter.state = er.state;
+    state.empEmitter.timer = er.timer;
+    state.empEmitter.period = er.period;
+    state.empEmitter.waveRadius = er.waveRadius;
+    state.empEmitter.waveActive = er.waveActive;
+
     generateSequence();
+    syncPartStates();
     syncHud();
   }
 
@@ -550,6 +742,7 @@
       }
 
       node.glow = 1;
+      node.completedInSeq = true;
       state.hubPulse = 1;
       sfx.playLockHit(state.seqIndex, onBeat);
 
@@ -772,13 +965,56 @@
   syncHud();
   syncSequenceHud();
 
-  // Lightweight read-only debug handle for corner/viewport verification
+  // Lightweight read-only debug handle for corner/viewport & reset verification
   window.HYDRA_PLAYFIELD = {
     logicalWidth: WORLD_W,
     logicalHeight: WORLD_H,
     mapPointerToLogical,
-    getNodes: () => state.nodes.map((n) => ({ id: n.id, key: n.key, x: n.x, y: n.y })),
-    getState: () => ({ mode: state.mode, wave: state.wave, score: state.score, seals: state.seals }),
+    reset: resetGame,
+    getNodes: () => state.nodes.map((n) => ({ id: n.id, key: n.key, x: n.x, y: n.y, state: n.state })),
+    getParts: () => ({
+      solenoids: state.nodes.map((n) => ({
+        id: n.id,
+        type: n.type,
+        position: { ...n.position },
+        shape: { ...n.shape },
+        state: n.state,
+        resetValue: { ...n.resetValue },
+      })),
+      floodgates: state.floodgates.map((fg) => ({
+        id: fg.id,
+        type: fg.type,
+        position: { ...fg.position },
+        shape: { ...fg.shape },
+        state: fg.state,
+        resetValue: { ...fg.resetValue },
+      })),
+      pinLocks: state.pinLocks.map((pl) => ({
+        id: pl.id,
+        type: pl.type,
+        position: { ...pl.position },
+        shape: { ...pl.shape },
+        state: pl.state,
+        resetValue: { ...pl.resetValue },
+      })),
+      empEmitter: {
+        id: state.empEmitter.id,
+        type: state.empEmitter.type,
+        position: { ...state.empEmitter.position },
+        shape: { ...state.empEmitter.shape },
+        state: state.empEmitter.state,
+        resetValue: { ...state.empEmitter.resetValue },
+      },
+    }),
+    getState: () => ({
+      mode: state.mode,
+      starterMode: state.starterMode,
+      firstHintActive: state.firstHintActive,
+      wave: state.wave,
+      score: state.score,
+      seals: state.seals,
+      seqIndex: state.seqIndex,
+    }),
   };
 
   // ---------------------------------------------------------------------------
@@ -849,6 +1085,7 @@
       state.beatPhase = (state.time * 0.65) % 1;
       hudEmpFill.style.width = "0%";
       hudEmpTime.textContent = "OFF";
+      syncPartStates();
       return;
     }
 
@@ -875,6 +1112,7 @@
     if (state.starterMode) {
       hudEmpFill.style.width = "0%";
       hudEmpTime.textContent = "OFF";
+      syncPartStates();
       return;
     }
 
@@ -889,6 +1127,7 @@
       spawnSiltHazard();
       state.siltCooldown = Math.max(2.2, 4.4 - (state.wave - 1) * 0.28) + Math.random() * 1.1;
     }
+    syncPartStates();
   }
 
   // ---------------------------------------------------------------------------
@@ -1081,9 +1320,14 @@
       ctx.stroke();
     }
 
+    // Draw explicit Floodgate lock objects positioned across the confluent canals
+    for (const fg of state.floodgates) {
+      drawFloodgate(fg);
+    }
+
     // 6 Solenoid Plunger Assemblies
     for (const n of state.nodes) {
-      drawSolenoidNode(n, n.id === activeTargetId, n.id === state.hoverNode);
+      drawSolenoidNode(n, n.state === "selected", n.id === state.hoverNode);
     }
 
     // Short first-interaction callout hint (removed immediately after first success)
@@ -1119,6 +1363,39 @@
     // Subtle brass corner fiducial marks for 960x540 bounds verification
     drawCornerFiducials();
 
+    ctx.restore();
+  }
+
+  function drawFloodgate(fg) {
+    const { x, y } = fg.position;
+    const { w, h } = fg.shape;
+    ctx.save();
+    ctx.translate(x, y);
+
+    if (fg.state === "silted") {
+      ctx.fillStyle = "rgba(197, 138, 59, 0.88)";
+      ctx.strokeStyle = "#5c3614";
+      ctx.lineWidth = 2;
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+    } else if (fg.state === "selected") {
+      ctx.fillStyle = "rgba(246, 207, 127, 0.28)";
+      ctx.strokeStyle = "#f6cf7f";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+    } else if (fg.state === "completed") {
+      ctx.fillStyle = "rgba(53, 208, 200, 0.25)";
+      ctx.strokeStyle = "#35d0c8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+    } else {
+      // Idle open gate rails
+      ctx.strokeStyle = "rgba(158, 185, 190, 0.28)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+    }
     ctx.restore();
   }
 
@@ -1200,22 +1477,36 @@
       ctx.stroke();
     }
 
-    // Pin-lock latch ticks showing sequence progress around the hub
-    if (state.mode === "playing" && state.sequence.length > 0) {
-      const total = state.sequence.length;
-      for (let i = 0; i < total; i++) {
-        const ang = -Math.PI / 2 + (i / total) * Math.PI * 2;
-        const filled = i < state.seqIndex;
-        const isCurrent = i === state.seqIndex;
-        const pinR = baseR - 6;
-        const px = HUB_X + Math.cos(ang) * pinR;
-        const py = HUB_Y + Math.sin(ang) * pinR;
-        ctx.beginPath();
-        ctx.arc(px, py, isCurrent ? 5.5 : 4.2, 0, Math.PI * 2);
-        ctx.fillStyle = filled ? "#35d0c8" : isCurrent ? "#f6cf7f" : "rgba(158, 185, 190, 0.25)";
-        ctx.fill();
-        ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+    // Pin-lock latch objects showing distinct idle / selected / completed states
+    for (const pl of state.pinLocks) {
+      const px = pl.position.x;
+      const py = pl.position.y;
+      const pr = pl.shape.radius;
+      ctx.beginPath();
+      ctx.arc(px, py, pl.state === "selected" ? pr + 1.5 : pr, 0, Math.PI * 2);
+      if (pl.state === "completed") {
+        ctx.fillStyle = "#35d0c8";
+        ctx.strokeStyle = "#d9fffb";
+        ctx.lineWidth = 1.8;
+      } else if (pl.state === "selected") {
+        ctx.fillStyle = "#f6cf7f";
+        ctx.strokeStyle = "#fff5d6";
+        ctx.lineWidth = 2;
+      } else {
+        ctx.fillStyle = "rgba(38, 60, 68, 0.9)";
+        ctx.strokeStyle = "rgba(158, 185, 190, 0.4)";
         ctx.lineWidth = 1.2;
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      if (pl.state === "completed") {
+        ctx.strokeStyle = "#082927";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(px - 2.6, py + 0.2);
+        ctx.lineTo(px - 0.6, py + 2.4);
+        ctx.lineTo(px + 3, py - 2.2);
         ctx.stroke();
       }
     }
@@ -1284,9 +1575,10 @@
     ctx.fill();
 
     let rimColor = "rgba(214, 169, 92, 0.55)";
-    if (n.empLockTimer > 0) rimColor = "#72e6ff";
-    else if (n.siltLevel > 0.25) rimColor = "#e09a3e";
-    else if (isTarget) rimColor = "#f6cf7f";
+    if (n.state === "locked") rimColor = "#72e6ff";
+    else if (n.state === "silted") rimColor = "#e09a3e";
+    else if (n.state === "selected") rimColor = "#f6cf7f";
+    else if (n.state === "completed") rimColor = "#35d0c8";
     else if (n.errorFlash > 0.1) rimColor = "#f06552";
 
     ctx.strokeStyle = rimColor;
@@ -1312,19 +1604,19 @@
     ctx.beginPath();
     ctx.arc(plungerOffset, 0, r - 9, 0, Math.PI * 2);
     const coreGrad = ctx.createRadialGradient(plungerOffset - 4, -6, 2, plungerOffset, 0, r - 9);
-    if (n.empLockTimer > 0) {
+    if (n.state === "locked") {
       coreGrad.addColorStop(0, "#75e3ff");
       coreGrad.addColorStop(1, "#1e4b6b");
-    } else if (n.siltLevel > 0.35) {
+    } else if (n.state === "silted") {
       coreGrad.addColorStop(0, "#d49a4e");
       coreGrad.addColorStop(1, "#5c3917");
-    } else if (isTarget) {
+    } else if (n.state === "selected") {
       coreGrad.addColorStop(0, "#fff0bd");
       coreGrad.addColorStop(0.6, "#d99d3b");
       coreGrad.addColorStop(1, "#6b4818");
-    } else if (n.glow > 0.05) {
+    } else if (n.state === "completed" || n.glow > 0.05) {
       coreGrad.addColorStop(0, "#99fff6");
-      coreGrad.addColorStop(1, "#1b7a78");
+      coreGrad.addColorStop(1, "#156d6b");
     } else {
       coreGrad.addColorStop(0, "#5e797d");
       coreGrad.addColorStop(1, "#1c2d31");
@@ -1332,12 +1624,25 @@
     ctx.fillStyle = coreGrad;
     ctx.fill();
 
-    // Key number
+    // Key number or completed checkmark badge
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = "800 17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
-    ctx.fillStyle = isTarget ? "#231604" : "#eef7f5";
+    ctx.fillStyle = n.state === "selected" ? "#231604" : n.state === "completed" ? "#062b2a" : "#eef7f5";
     ctx.fillText(n.key, plungerOffset, 1);
+
+    if (n.state === "completed") {
+      ctx.beginPath();
+      ctx.arc(r - 4, -r + 5, 9, 0, Math.PI * 2);
+      ctx.fillStyle = "#35d0c8";
+      ctx.fill();
+      ctx.strokeStyle = "#062020";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.font = "800 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.fillStyle = "#062020";
+      ctx.fillText("✓", r - 4, -r + 5.5);
+    }
 
     // Silt floodgate hazard bars
     if (n.siltLevel > 0.05) {
