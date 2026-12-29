@@ -234,6 +234,35 @@
       osc.start(now);
       osc.stop(now + 0.32);
     }
+    playFlush() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 0.28);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.36);
+    }
+    playOverdrive() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      [440, 554.37, 659.25, 880].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now + i * 0.045);
+        gain.gain.setValueAtTime(0.085, now + i * 0.045);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.045 + 0.35);
+        osc.connect(gain).connect(this.ctx.destination);
+        osc.start(now + i * 0.045);
+        osc.stop(now + i * 0.045 + 0.38);
+      });
+    }
     playWrong() {
       if (this.muted || !this.ctx) return;
       const now = this.ctx.currentTime;
@@ -887,6 +916,7 @@
           state.overdriveCharge = 0;
           state.overdriveTimer = 6.0;
           spawnRipple(HUB_X, HUB_Y, "#ffe08a", 220);
+          sfx.playOverdrive();
           addFloatText(HUB_X, HUB_Y - 102, "FLOW OVERDRIVE x2!", "#ffe08a", 19);
         }
       }
@@ -984,7 +1014,7 @@
     }
     state.empTimer = Math.min(state.empPeriod, state.empTimer + 2.0);
     spawnRipple(HUB_X, HUB_Y, "#35d0c8", 210);
-    sfx.playSequenceClear();
+    sfx.playFlush();
     addFloatText(HUB_X, HUB_Y - 76, cleared > 0 ? "DELTA FLUSHED!" : "PRESSURE BOOST", "#35d0c8", 18);
     syncPartStates();
     syncHud();
