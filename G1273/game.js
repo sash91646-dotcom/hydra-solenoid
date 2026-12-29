@@ -592,6 +592,7 @@
     state.sequencesCleared = 0;
     state.waveGoal = 3;
     state.lastUsedNode = -1;
+    state.lastBank = null;
     state.beatPeriod = 1.15;
     state.beatPhase = 0;
     state.beatCount = 0;
@@ -783,6 +784,9 @@
     }
 
     state.lastUsedNode = node.id;
+    const prevBank = state.lastBank || null;
+    const currentBank = node.x < HUB_X ? "left" : "right";
+    const crossedBraid = prevBank !== null && prevBank !== currentBank;
 
     const beatDist = Math.min(state.beatPhase, 1 - state.beatPhase);
     let timing;
@@ -815,7 +819,9 @@
       const pulseColor = timing.color;
       spawnCanalPulse(node.id, pulseColor);
 
-      const gained = timing.base * state.combo;
+      const braidBonus = crossedBraid ? 80 : 0;
+      const gained = (timing.base + braidBonus) * state.combo;
+      state.lastBank = currentBank;
       state.score += gained;
       state.combo = Math.min(CONFIG.scoring.maxCombo, state.combo + timing.comboDelta);
       state.maxCombo = Math.max(state.maxCombo, state.combo);
@@ -825,7 +831,7 @@
       addFloatText(
         node.x,
         node.y - 34,
-        `${timing.label} +${gained}`,
+        crossedBraid ? `BRAID ${timing.label} +${gained}` : `${timing.label} +${gained}`,
         pulseColor,
         timing.label === "PERFECT" ? 16 : 13
       );
