@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G1273 — Hydra Solenoid</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-frame">
+    <!-- Reserved top bar: title & live telemetry -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-code">G1273</span>
+        <span class="brand-name">HYDRA <span>SOLENOID</span></span>
+      </div>
+
+      <div id="hud" class="hud-stats" aria-live="polite">
+        <div class="stat-pill">
+          <span class="stat-label">WAVE</span>
+          <span id="hud-wave" class="stat-value">1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">SCORE</span>
+          <span id="hud-score" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">SYNC</span>
+          <span id="hud-combo" class="stat-value">x1</span>
+        </div>
+        <div class="sequence-bar">
+          <span class="stat-label">SEQ</span>
+          <div id="hud-sequence" class="sequence-pips"></div>
+        </div>
+        <div class="stat-pill emp-pill">
+          <span class="stat-label">EMP</span>
+          <div class="emp-track">
+            <div id="hud-emp-fill" class="emp-fill"></div>
+          </div>
+          <span id="hud-emp-time" class="stat-value emp-time">8.5s</span>
+        </div>
+        <div class="stat-pill seals-pill" title="Aqueduct Integrity Seals">
+          <span class="stat-label">SEALS</span>
+          <div id="hud-seals" class="seals-row"></div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="mute-btn" class="ctrl-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">SFX</button>
+      </div>
+    </header>
+
+    <!-- Reserved playfield stage: strictly fits the 960x540 logical canvas -->
+    <main id="playfield-stage" class="playfield-stage">
+      <div id="canvas-wrap" class="canvas-wrap">
+        <canvas
+          id="game-canvas"
+          width="960"
+          height="540"
+          aria-label="Hydra Solenoid 960 by 540 braided delta aqueduct playfield"
+        ></canvas>
+
+        <!-- Start Overlay -->
+        <section id="start-overlay" class="overlay">
+          <div class="panel title-panel">
+            <div class="code-tag">G1273 // PHASE 2 PLAYFIELD</div>
+            <h1 class="game-title">HYDRA <span>SOLENOID</span></h1>
+            <p class="tagline">
+              Pulse magnetic plungers inside braided delta aqueducts. Actuate pin locks in rapid rhythmic sequence while periodic EMP pulses lock your last-used switch — steer clear of silted floodgates.
+            </p>
+            <div class="legend-grid">
+              <div class="legend-item">
+                <span class="swatch swatch-seq"></span>
+                <div>
+                  <strong>Pin Lock Target</strong>
+                  <small>Pulse the glowing solenoid on beat</small>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="swatch swatch-emp"></span>
+                <div>
+                  <strong>EMP Pin-Pulse</strong>
+                  <small>Locks your most recently used switch</small>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="swatch swatch-silt"></span>
+                <div>
+                  <strong>Silted Floodgate</strong>
+                  <small>Ochre bars clog gate — avoid pulsing</small>
+                </div>
+              </div>
+            </div>
+            <button id="start-btn" class="primary-btn" type="button">START OPERATION</button>
+          </div>
+        </section>
+
+        <!-- Game Over Overlay -->
+        <section id="gameover-overlay" class="overlay hidden">
+          <div class="panel gameover-panel">
+            <div class="code-tag warn-tag">PRESSURE BREACH</div>
+            <h2 class="over-title">AQUEDUCT SEALED</h2>
+            <div class="final-stats">
+              <div class="final-stat">
+                <span class="stat-label">SCORE</span>
+                <span id="final-score" class="final-value">0</span>
+              </div>
+              <div class="final-stat">
+                <span class="stat-label">BEST</span>
+                <span id="final-best" class="final-value">0</span>
+              </div>
+              <div class="final-stat">
+                <span class="stat-label">WAVE</span>
+                <span id="final-wave" class="final-value">1</span>
+              </div>
+              <div class="final-stat">
+                <span class="stat-label">MAX SYNC</span>
+                <span id="final-combo" class="final-value">x1</span>
+              </div>
+            </div>
+            <button id="restart-btn" class="primary-btn" type="button">RE-PRESSURIZE</button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Reserved bottom bar: instructions, live 960x540 pointer readout, and Retry button -->
+    <footer class="bottom-bar">
+      <div class="instructions">
+        <span><strong>Controls:</strong> Click solenoids or press <kbd>1</kbd>–<kbd>6</kbd></span>
+        <span class="sep">•</span>
+        <span>Match <strong>Pin Lock</strong> sequence on beat</span>
+        <span class="sep">•</span>
+        <span class="silt-txt">Avoid <strong>Silted Floodgates</strong></span>
+        <span class="sep">•</span>
+        <span class="emp-txt"><strong>EMP</strong> locks last switch</span>
+      </div>
+
+      <div class="bottom-right">
+        <span id="ptr-readout" class="ptr-readout" title="Mapped logical canvas coordinates">PTR —, —</span>
+        <button id="retry-btn" class="ctrl-btn retry-btn" type="button">RETRY</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
