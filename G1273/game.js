@@ -412,6 +412,8 @@
     bestScore: loadBestScore(),
     combo: 1,
     maxCombo: 1,
+    stats: { perfect: 0, good: 0, earlyLate: 0, misses: 0 },
+    lastTiming: null,
     seals: 3,
     sequencesCleared: 0,
     waveGoal: 3,
@@ -584,6 +586,8 @@
     state.score = 0;
     state.combo = 1;
     state.maxCombo = 1;
+    state.stats = { perfect: 0, good: 0, earlyLate: 0, misses: 0 };
+    state.lastTiming = null;
     state.seals = 3;
     state.sequencesCleared = 0;
     state.waveGoal = 3;
@@ -781,7 +785,16 @@
     state.lastUsedNode = node.id;
 
     const beatDist = Math.min(state.beatPhase, 1 - state.beatPhase);
-    const onBeat = beatDist <= 0.24;
+    let timing;
+    if (beatDist <= 0.13) {
+      timing = { label: "PERFECT", base: 150, color: "#ffe08a", radius: 102, burst: 18, comboDelta: 1, onBeat: true };
+    } else if (beatDist <= 0.25) {
+      timing = { label: "GOOD", base: 110, color: "#35d0c8", radius: 82, burst: 13, comboDelta: 1, onBeat: true };
+    } else if (state.beatPhase > 0.5) {
+      timing = { label: "EARLY", base: 65, color: "#9eb9be", radius: 62, burst: 8, comboDelta: 0, onBeat: false };
+    } else {
+      timing = { label: "LATE", base: 65, color: "#9eb9be", radius: 62, burst: 8, comboDelta: 0, onBeat: false };
+    }
 
     if (node.id === state.sequence[state.seqIndex]) {
       // Remove the first-interaction hint immediately upon success
@@ -789,27 +802,32 @@
         state.firstHintActive = false;
       }
 
+      if (timing.label === "PERFECT") state.stats.perfect += 1;
+      else if (timing.label === "GOOD") state.stats.good += 1;
+      else state.stats.earlyLate += 1;
+      state.lastTiming = timing.label;
+
       node.glow = 1;
       node.completedInSeq = true;
       state.hubPulse = 1;
-      sfx.playLockHit(state.seqIndex, onBeat);
+      sfx.playLockHit(state.seqIndex, timing.onBeat);
 
-      const pulseColor = onBeat ? "#f6cf7f" : "#35d0c8";
+      const pulseColor = timing.color;
       spawnCanalPulse(node.id, pulseColor);
 
-      const gained = (onBeat ? 120 : 75) * state.combo;
+      const gained = timing.base * state.combo;
       state.score += gained;
-      state.combo = Math.min(12, state.combo + (onBeat ? 1 : 0));
+      state.combo = Math.min(CONFIG.scoring.maxCombo, state.combo + timing.comboDelta);
       state.maxCombo = Math.max(state.maxCombo, state.combo);
 
-      spawnRipple(node.x, node.y, pulseColor, onBeat ? 90 : 66);
-      spawnBurst(node.x, node.y, pulseColor, onBeat ? 15 : 10, 128);
+      spawnRipple(node.x, node.y, pulseColor, timing.radius);
+      spawnBurst(node.x, node.y, pulseColor, timing.burst, 128);
       addFloatText(
         node.x,
-        node.y - 32,
-        onBeat ? `SYNC +${gained}` : `+${gained}`,
+        node.y - 34,
+        `${timing.label} +${gained}`,
         pulseColor,
-        onBeat ? 15 : 13
+        timing.label === "PERFECT" ? 16 : 13
       );
 
       state.seqIndex += 1;
