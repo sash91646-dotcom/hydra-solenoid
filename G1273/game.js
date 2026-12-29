@@ -490,6 +490,17 @@
     );
   }
 
+  const STAGE_NAMES = [
+    "CALM DELTA",
+    "TWIN WEIR",
+    "SILT SURGE",
+    "EMP STORM",
+    "HYDRA CONFLUENCE",
+  ];
+  function getStageName(wave) {
+    return STAGE_NAMES[Math.min(STAGE_NAMES.length - 1, Math.max(0, wave - 1))];
+  }
+
   const STARTER_SEQUENCES = [
     [0, 1, 3], // Gentle braided sweep across left weirs -> upper right (1 -> 2 -> 4)
     [2, 4, 5], // Calm south confluence sweep (3 -> 5 -> 6)
@@ -859,7 +870,7 @@
             state.empTimer = state.empPeriod;
             state.siltCooldown = 2.6;
             addFloatText(HUB_X, HUB_Y - 62, `STARTER CLEAR +${bonus}`, "#35d0c8", 17);
-            addFloatText(HUB_X, HUB_Y - 92, "STAGE 2 — HAZARDS LIVE", "#f6cf7f", 19);
+            addFloatText(HUB_X, HUB_Y - 92, `${getStageName(state.wave)} — LIVE`, "#f6cf7f", 19);
           } else {
             addFloatText(HUB_X, HUB_Y - 62, `NICE! +${bonus}`, "#35d0c8", 17);
           }
@@ -874,7 +885,7 @@
             state.beatPeriod = Math.max(0.62, 1.05 - (state.wave - 1) * 0.06);
             state.empPeriod = Math.max(4.8, 8.5 - (state.wave - 1) * 0.45);
             state.empTimer = Math.min(state.empTimer, state.empPeriod);
-            addFloatText(HUB_X, HUB_Y - 88, `STAGE ${state.wave}`, "#f6cf7f", 21);
+            addFloatText(HUB_X, HUB_Y - 88, `STAGE ${state.wave}: ${getStageName(state.wave)}`, "#f6cf7f", 19);
           }
         }
 
