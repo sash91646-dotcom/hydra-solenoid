@@ -1725,7 +1725,23 @@
   }
 
   function drawCentralHub() {
-    const baseR = 54;
+    const baseR = CONFIG.radii.hubOuter;
+    const seqRatio =
+      state.sequence.length > 0 ? Math.min(1, state.seqIndex / state.sequence.length) : 0;
+
+    // Rotating outer brass gear ticks
+    ctx.save();
+    ctx.translate(HUB_X, HUB_Y);
+    ctx.rotate(state.time * (state.mode === "playing" ? 0.22 : 0.08));
+    ctx.fillStyle = "rgba(214, 169, 92, 0.45)";
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillRect(baseR + 10, -2, 5, 4);
+      ctx.restore();
+    }
+    ctx.restore();
 
     ctx.beginPath();
     ctx.arc(HUB_X, HUB_Y, baseR + 11, 0, Math.PI * 2);
@@ -1743,6 +1759,31 @@
     ctx.arc(HUB_X, HUB_Y, baseR + 3, 0, Math.PI * 2);
     ctx.fillStyle = vGrad;
     ctx.fill();
+
+    // Pressurized sequence-fill ring showing live lock actuation progress
+    if (state.mode === "playing" && seqRatio > 0) {
+      ctx.beginPath();
+      ctx.arc(HUB_X, HUB_Y, baseR - 1, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * seqRatio);
+      ctx.strokeStyle = "rgba(53, 208, 200, 0.72)";
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+
+    // 4 mechanical latch jaws that pinch inward as pin locks complete
+    const jawDist = 36 - seqRatio * 6 - state.hubPulse * 3;
+    ctx.save();
+    ctx.translate(HUB_X, HUB_Y);
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.rotate(Math.PI / 4 + i * (Math.PI / 2));
+      ctx.fillStyle = seqRatio >= (i + 1) / 4 ? "#35d0c8" : "#8b7243";
+      ctx.strokeStyle = "rgba(10, 22, 26, 0.75)";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(jawDist, -4, 7, 8);
+      ctx.strokeRect(jawDist, -4, 7, 8);
+      ctx.restore();
+    }
+    ctx.restore();
 
     // EMP radial progress ring (muted gray-blue while starter hazards are inactive)
     if (state.starterMode) {
