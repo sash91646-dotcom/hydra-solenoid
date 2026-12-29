@@ -1883,9 +1883,58 @@
     ctx.setLineDash([]);
     ctx.restore();
 
+    // Articulated plunger axis aimed directly at the central manifold hub
+    const axisAng = Math.atan2(HUB_Y - n.y, HUB_X - n.x);
+    const strokeExt = n.plunger * 11;
+
+    // Brass mounting flange & sliding iron plunger rod
+    ctx.save();
+    ctx.rotate(axisAng);
+    // Rear anchor cap
+    ctx.fillStyle = "#5b4827";
+    ctx.fillRect(-r - 7, -7, 8, 14);
+    ctx.strokeStyle = "rgba(246, 207, 127, 0.45)";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-r - 7, -7, 8, 14);
+
+    // Front guide collar
+    ctx.fillStyle = "#3c4b49";
+    ctx.fillRect(r - 2, -9, 9, 18);
+    ctx.strokeStyle = isTarget ? "#f6cf7f" : "rgba(214, 169, 92, 0.48)";
+    ctx.strokeRect(r - 2, -9, 9, 18);
+
+    // Sliding iron plunger rod extending toward hub
+    ctx.fillStyle = n.plunger > 0.1 ? "#d9f4f2" : "#93a9ad";
+    ctx.fillRect(r + 1, -4, 7 + strokeExt, 8);
+    ctx.fillStyle = isTarget || n.plunger > 0.15 ? "#f6cf7f" : "#c79a4e";
+    ctx.fillRect(r + 7 + strokeExt, -6.5, 4.5, 13);
+
+    // Directional magnetic field arcs pulsing out from the coil when selected/actuated
+    if (n.plunger > 0.06 || isTarget) {
+      const arcAlpha = Math.max(n.plunger * 0.85, isTarget ? 0.35 * (1 - state.beatPhase) : 0);
+      ctx.strokeStyle = n.plunger > 0.1 ? `rgba(114, 245, 236, ${arcAlpha})` : `rgba(246, 207, 127, ${arcAlpha})`;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 2; i++) {
+        const arcR = r + 10 + i * 7 + strokeExt * 0.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR, -0.52, 0.52);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
     // Plunger cap
     const dirToHub = n.x < HUB_X ? 1 : -1;
     const plungerOffset = n.plunger * 7 * dirToHub;
+
+    // Warm copper coil heat glow ring
+    if (n.glow > 0.05 || n.plunger > 0.05) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 2, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(246, 207, 127, ${Math.min(0.75, n.glow * 0.55 + n.plunger * 0.35)})`;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
 
     ctx.beginPath();
     ctx.arc(plungerOffset, 0, r - 9, 0, Math.PI * 2);
