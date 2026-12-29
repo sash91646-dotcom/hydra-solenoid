@@ -76,6 +76,7 @@
   const hudSeals = document.getElementById("hud-seals");
   const ptrReadout = document.getElementById("ptr-readout");
   const flushBtn = document.getElementById("flush-btn");
+  const pauseBtn = document.getElementById("pause-btn");
   const muteBtn = document.getElementById("mute-btn");
   const retryBtn = document.getElementById("retry-btn");
 
@@ -403,7 +404,8 @@
   // Game State
   // ---------------------------------------------------------------------------
   const state = {
-    mode: "title", // "title" | "playing" | "gameover"
+    mode: "title", // "title" | "playing" | "paused" | "gameover"
+    paused: false,
     starterMode: true,     // Calm guided starter stage (hazards inactive)
     starterSeqDone: 0,     // Complete 2 calm sequences to unlock live hazards
     firstHintActive: true, // Short hint on very first interaction; removed on success
@@ -663,6 +665,8 @@
     sfx.unlock();
     resetGame();
     state.mode = "playing";
+    state.paused = false;
+    if (pauseBtn) pauseBtn.textContent = "PAUSE";
     startOverlay.classList.add("hidden");
     gameoverOverlay.classList.add("hidden");
     addFloatText(HUB_X, HUB_Y - 72, "CALM STARTER", "#35d0c8", 18);
@@ -1090,6 +1094,14 @@
       }
       case "flush":
         return triggerFlushValve();
+      case "togglePause": {
+        if (state.mode !== "playing" && state.mode !== "paused") return false;
+        state.paused = !state.paused;
+        state.mode = state.paused ? "paused" : "playing";
+        if (state.paused) clearHeldInput();
+        if (pauseBtn) pauseBtn.textContent = state.paused ? "RESUME" : "PAUSE";
+        return true;
+      }
       default:
         return false;
     }
@@ -1177,6 +1189,11 @@
       return;
     }
 
+    if (e.key === "p" || e.key === "P" || e.key === "Escape") {
+      dispatchAction("togglePause", null, "keyboard");
+      return;
+    }
+
     const idx = parseInt(e.key, 10) - 1;
     if (idx >= 0 && idx < state.nodes.length && state.mode === "playing") {
       dispatchAction("pulseCoil", idx, "keyboard");
@@ -1198,6 +1215,7 @@
   retryBtn.addEventListener("click", () => dispatchAction("retry", null, "pointer"));
   muteBtn.addEventListener("click", () => dispatchAction("toggleMute", null, "pointer"));
   if (flushBtn) flushBtn.addEventListener("click", () => dispatchAction("flush", null, "pointer"));
+  if (pauseBtn) pauseBtn.addEventListener("click", () => dispatchAction("togglePause", null, "pointer"));
 
   window.addEventListener("resize", fitCanvasToStage);
   fitCanvasToStage();
@@ -1336,6 +1354,9 @@
       f.y -= dt * 28;
     }
 
+    if (state.mode === "paused") {
+      return;
+    }
     if (state.mode !== "playing") {
       state.beatPhase = (state.time * 0.65) % 1;
       hudEmpFill.style.width = "0%";
@@ -1762,6 +1783,19 @@
 
     // Subtle brass corner fiducial marks for 960x540 bounds verification
     drawCornerFiducials();
+
+    if (state.mode === "paused") {
+      ctx.fillStyle = "rgba(6, 16, 21, 0.58)";
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "800 32px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.fillStyle = "#f6cf7f";
+      ctx.fillText("PAUSED", HUB_X, HUB_Y - 12);
+      ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.fillStyle = "#eef5f2";
+      ctx.fillText("Press P / Esc or click RESUME", HUB_X, HUB_Y + 22);
+    }
 
     ctx.restore();
   }
