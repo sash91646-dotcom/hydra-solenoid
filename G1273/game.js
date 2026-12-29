@@ -17,10 +17,12 @@
   const WORLD_H = 540;
 
   // UI elements
+  const hudStageLabel = document.getElementById("hud-stage-label");
   const hudWave = document.getElementById("hud-wave");
   const hudScore = document.getElementById("hud-score");
   const hudCombo = document.getElementById("hud-combo");
   const hudSequence = document.getElementById("hud-sequence");
+  const hudEmpPill = document.getElementById("hud-emp-pill");
   const hudEmpFill = document.getElementById("hud-emp-fill");
   const hudEmpTime = document.getElementById("hud-emp-time");
   const hudSeals = document.getElementById("hud-seals");
@@ -245,6 +247,9 @@
   // ---------------------------------------------------------------------------
   const state = {
     mode: "title", // "title" | "playing" | "gameover"
+    starterMode: true,     // Calm guided starter stage (hazards inactive)
+    starterSeqDone: 0,     // Complete 2 calm sequences to unlock live hazards
+    firstHintActive: true, // Short hint on very first interaction; removed on success
     time: 0,
     wave: 1,
     score: 0,
@@ -285,6 +290,7 @@
 
     shake: 0,
     hubPulse: 0,
+    canalPulses: [], // Hydraulic energy beads traveling from solenoids into hub
     particles: [],
     ripples: [],
     floatTexts: [],
@@ -329,7 +335,18 @@
     );
   }
 
+  const STARTER_SEQUENCES = [
+    [0, 1, 3], // Gentle braided sweep across left weirs -> upper right (1 -> 2 -> 4)
+    [2, 4, 5], // Calm south confluence sweep (3 -> 5 -> 6)
+  ];
+
   function generateSequence() {
+    if (state.starterMode && state.starterSeqDone < STARTER_SEQUENCES.length) {
+      state.sequence = STARTER_SEQUENCES[state.starterSeqDone].slice();
+      state.seqIndex = 0;
+      syncSequenceHud();
+      return;
+    }
     const len = Math.min(6, 3 + Math.floor((state.wave - 1) / 2));
     const seq = [];
     let prev = -1;
@@ -345,6 +362,9 @@
   }
 
   function resetGame() {
+    state.starterMode = true;
+    state.starterSeqDone = 0;
+    state.firstHintActive = true;
     state.wave = 1;
     state.score = 0;
     state.combo = 1;
@@ -353,15 +373,16 @@
     state.sequencesCleared = 0;
     state.waveGoal = 3;
     state.lastUsedNode = -1;
-    state.beatPeriod = 1.05;
+    state.beatPeriod = 1.15;
     state.beatPhase = 0;
     state.beatCount = 0;
     state.empPeriod = 8.5;
     state.empTimer = 8.5;
     state.empWaveActive = false;
-    state.siltCooldown = 2.1;
+    state.siltCooldown = 2.6;
     state.shake = 0;
     state.hubPulse = 0;
+    state.canalPulses = [];
     state.particles = [];
     state.ripples = [];
     state.floatTexts = [];
@@ -385,7 +406,22 @@
     state.mode = "playing";
     startOverlay.classList.add("hidden");
     gameoverOverlay.classList.add("hidden");
-    addFloatText(HUB_X, HUB_Y - 68, "WAVE 1", "#f6cf7f", 20);
+    addFloatText(HUB_X, HUB_Y - 72, "CALM STARTER", "#35d0c8", 18);
+  }
+
+  function spawnCanalPulse(nodeId, color) {
+    const canal = CANALS.find(
+      (c) => (c.id.startsWith("mid-") || c.id.startsWith("out-")) && c.node === nodeId
+    );
+    if (!canal) return;
+    const forward = canal.id.startsWith("mid-");
+    state.canalPulses.push({
+      canal,
+      t: forward ? 0 : 1,
+      dir: forward ? 1 : -1,
+      speed: 2.6,
+      color,
+    });
   }
 
   function endGame() {
@@ -508,22 +544,30 @@
     const onBeat = beatDist <= 0.24;
 
     if (node.id === state.sequence[state.seqIndex]) {
+      // Remove the first-interaction hint immediately upon success
+      if (state.firstHintActive) {
+        state.firstHintActive = false;
+      }
+
       node.glow = 1;
       state.hubPulse = 1;
       sfx.playLockHit(state.seqIndex, onBeat);
+
+      const pulseColor = onBeat ? "#f6cf7f" : "#35d0c8";
+      spawnCanalPulse(node.id, pulseColor);
 
       const gained = (onBeat ? 120 : 75) * state.combo;
       state.score += gained;
       state.combo = Math.min(12, state.combo + (onBeat ? 1 : 0));
       state.maxCombo = Math.max(state.maxCombo, state.combo);
 
-      spawnRipple(node.x, node.y, onBeat ? "#f6cf7f" : "#35d0c8", onBeat ? 90 : 66);
-      spawnBurst(node.x, node.y, onBeat ? "#f6cf7f" : "#35d0c8", onBeat ? 15 : 10, 128);
+      spawnRipple(node.x, node.y, pulseColor, onBeat ? 90 : 66);
+      spawnBurst(node.x, node.y, pulseColor, onBeat ? 15 : 10, 128);
       addFloatText(
         node.x,
         node.y - 32,
         onBeat ? `SYNC +${gained}` : `+${gained}`,
-        onBeat ? "#f6cf7f" : "#35d0c8",
+        pulseColor,
         onBeat ? 15 : 13
       );
 
@@ -533,18 +577,36 @@
         sfx.playSequenceClear();
         const bonus = 250 * state.wave;
         state.score += bonus;
-        state.sequencesCleared += 1;
         spawnRipple(HUB_X, HUB_Y, "#35d0c8", 160);
-        addFloatText(HUB_X, HUB_Y - 58, `RELEASED +${bonus}`, "#35d0c8", 17);
 
-        if (state.sequencesCleared >= state.waveGoal) {
-          state.wave += 1;
-          state.sequencesCleared = 0;
-          state.waveGoal = 3 + Math.floor(state.wave / 2);
-          state.beatPeriod = Math.max(0.62, 1.05 - (state.wave - 1) * 0.06);
-          state.empPeriod = Math.max(4.8, 8.5 - (state.wave - 1) * 0.45);
-          state.empTimer = Math.min(state.empTimer, state.empPeriod);
-          addFloatText(HUB_X, HUB_Y - 88, `WAVE ${state.wave}`, "#f6cf7f", 21);
+        if (state.starterMode) {
+          state.starterSeqDone += 1;
+          if (state.starterSeqDone >= STARTER_SEQUENCES.length) {
+            state.starterMode = false;
+            state.wave = 2;
+            state.sequencesCleared = 0;
+            state.waveGoal = 4;
+            state.beatPeriod = 0.98;
+            state.empTimer = state.empPeriod;
+            state.siltCooldown = 2.6;
+            addFloatText(HUB_X, HUB_Y - 62, `STARTER CLEAR +${bonus}`, "#35d0c8", 17);
+            addFloatText(HUB_X, HUB_Y - 92, "STAGE 2 — HAZARDS LIVE", "#f6cf7f", 19);
+          } else {
+            addFloatText(HUB_X, HUB_Y - 62, `NICE! +${bonus}`, "#35d0c8", 17);
+          }
+        } else {
+          state.sequencesCleared += 1;
+          addFloatText(HUB_X, HUB_Y - 58, `RELEASED +${bonus}`, "#35d0c8", 17);
+
+          if (state.sequencesCleared >= state.waveGoal) {
+            state.wave += 1;
+            state.sequencesCleared = 0;
+            state.waveGoal = 3 + Math.floor(state.wave / 2);
+            state.beatPeriod = Math.max(0.62, 1.05 - (state.wave - 1) * 0.06);
+            state.empPeriod = Math.max(4.8, 8.5 - (state.wave - 1) * 0.45);
+            state.empTimer = Math.min(state.empTimer, state.empPeriod);
+            addFloatText(HUB_X, HUB_Y - 88, `STAGE ${state.wave}`, "#f6cf7f", 21);
+          }
         }
 
         generateSequence();
@@ -574,9 +636,19 @@
   // HUD Sync
   // ---------------------------------------------------------------------------
   function syncHud() {
-    hudWave.textContent = String(state.wave);
+    if (hudStageLabel) {
+      hudStageLabel.textContent = state.starterMode ? "CALM" : "STAGE";
+    }
+    hudWave.textContent = state.starterMode ? "1" : String(state.wave);
     hudScore.textContent = String(state.score);
     hudCombo.textContent = `x${state.combo}`;
+    if (hudEmpPill) {
+      hudEmpPill.classList.toggle("inactive", state.starterMode);
+    }
+    if (state.starterMode) {
+      hudEmpFill.style.width = "0%";
+      hudEmpTime.textContent = "OFF";
+    }
     hudSeals.innerHTML = "";
     for (let i = 0; i < 3; i++) {
       const dot = document.createElement("span");
@@ -776,8 +848,17 @@
     if (state.mode !== "playing") {
       state.beatPhase = (state.time * 0.65) % 1;
       hudEmpFill.style.width = "0%";
-      hudEmpTime.textContent = `${state.empPeriod.toFixed(1)}s`;
+      hudEmpTime.textContent = "OFF";
       return;
+    }
+
+    // Traveling hydraulic pulse beads along braided canals
+    for (let i = state.canalPulses.length - 1; i >= 0; i--) {
+      const cp = state.canalPulses[i];
+      cp.t += cp.dir * cp.speed * dt;
+      if (cp.t > 1 || cp.t < 0) {
+        state.canalPulses.splice(i, 1);
+      }
     }
 
     const totalBeatTime = state.beatPhase + dt / state.beatPeriod;
@@ -788,6 +869,13 @@
       sfx.playTick(state.beatCount % 4 === 0);
     } else {
       state.beatPhase = totalBeatTime;
+    }
+
+    // Keep later hazards (EMP pulses & Silted floodgates) inactive during the calm starter stage
+    if (state.starterMode) {
+      hudEmpFill.style.width = "0%";
+      hudEmpTime.textContent = "OFF";
+      return;
     }
 
     state.empTimer -= dt;
@@ -848,10 +936,11 @@
   function render() {
     ctx.save();
 
+    // Recessed, low-contrast calm alluvial delta background (separates from usable objects)
     const bgGrad = ctx.createRadialGradient(HUB_X, HUB_Y, 40, HUB_X, HUB_Y, 620);
-    bgGrad.addColorStop(0, "#173c46");
-    bgGrad.addColorStop(0.68, "#0d2229");
-    bgGrad.addColorStop(1, "#071419");
+    bgGrad.addColorStop(0, "#122b33");
+    bgGrad.addColorStop(0.68, "#0a1b22");
+    bgGrad.addColorStop(1, "#061015");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
@@ -904,22 +993,22 @@
       ctx.restore();
 
       drawCanalPath(c);
-      ctx.strokeStyle = "#5b5c4d";
+      ctx.strokeStyle = "#333f3b";
       ctx.lineWidth = c.width + 12;
       ctx.stroke();
 
       drawCanalPath(c);
-      ctx.strokeStyle = "rgba(218, 180, 108, 0.32)";
+      ctx.strokeStyle = "rgba(182, 162, 120, 0.16)";
       ctx.lineWidth = c.width + 7;
       ctx.stroke();
 
       drawCanalPath(c);
-      ctx.strokeStyle = "#104c5a";
+      ctx.strokeStyle = "#0e3843";
       ctx.lineWidth = c.width;
       ctx.stroke();
 
       drawCanalPath(c);
-      ctx.strokeStyle = "#1b7485";
+      ctx.strokeStyle = "#155564";
       ctx.lineWidth = c.width * 0.56;
       ctx.stroke();
 
@@ -954,6 +1043,23 @@
     // Central manifold hub
     drawCentralHub();
 
+    // Hydraulic pulse beads traveling from pulsed solenoids into hub
+    for (const cp of state.canalPulses) {
+      const pt = bezierPoint(cp.canal, cp.t);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 13, 0, Math.PI * 2);
+      ctx.fillStyle = cp.color;
+      ctx.globalAlpha = 0.28;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff8e0";
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Ripples & EMP shockwave
     for (const r of state.ripples) {
       const p = 1 - r.life / r.maxLife;
@@ -978,6 +1084,11 @@
     // 6 Solenoid Plunger Assemblies
     for (const n of state.nodes) {
       drawSolenoidNode(n, n.id === activeTargetId, n.id === state.hoverNode);
+    }
+
+    // Short first-interaction callout hint (removed immediately after first success)
+    if (state.mode === "playing" && state.firstHintActive && activeTargetId >= 0) {
+      drawFirstInteractionHint(state.nodes[activeTargetId]);
     }
 
     // Particles
@@ -1011,6 +1122,48 @@
     ctx.restore();
   }
 
+  function drawFirstInteractionHint(node) {
+    if (!node) return;
+    const bob = Math.sin(state.time * 5.2) * 3.5;
+    const placeRight = node.x < HUB_X;
+    const boxW = 152;
+    const boxH = 34;
+    const bx = placeRight ? node.x + 50 : node.x - 50 - boxW;
+    const by = node.y - boxH / 2 + bob;
+
+    ctx.save();
+    // Pointer arrow toward target solenoid
+    ctx.fillStyle = "#f6cf7f";
+    ctx.beginPath();
+    if (placeRight) {
+      ctx.moveTo(bx - 10, node.y + bob);
+      ctx.lineTo(bx + 1, node.y + bob - 6);
+      ctx.lineTo(bx + 1, node.y + bob + 6);
+    } else {
+      ctx.moveTo(bx + boxW + 10, node.y + bob);
+      ctx.lineTo(bx + boxW - 1, node.y + bob - 6);
+      ctx.lineTo(bx + boxW - 1, node.y + bob + 6);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // High-contrast callout pill
+    ctx.fillStyle = "#f6cf7f";
+    ctx.strokeStyle = "#221605";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "800 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.fillStyle = "#1b1204";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`CLICK OR PRESS [${node.key}]`, bx + boxW / 2, by + boxH / 2 + 0.5);
+    ctx.restore();
+  }
+
   function drawCentralHub() {
     const baseR = 54;
 
@@ -1031,13 +1184,41 @@
     ctx.fillStyle = vGrad;
     ctx.fill();
 
-    // EMP radial progress ring
-    const empProg = 1 - Math.max(0, state.empTimer / state.empPeriod);
-    ctx.beginPath();
-    ctx.arc(HUB_X, HUB_Y, baseR + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * empProg);
-    ctx.strokeStyle = empProg > 0.78 ? "#9e7bff" : "#72e6ff";
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
+    // EMP radial progress ring (muted gray-blue while starter hazards are inactive)
+    if (state.starterMode) {
+      ctx.beginPath();
+      ctx.arc(HUB_X, HUB_Y, baseR + 8, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(158, 185, 190, 0.22)";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    } else {
+      const empProg = 1 - Math.max(0, state.empTimer / state.empPeriod);
+      ctx.beginPath();
+      ctx.arc(HUB_X, HUB_Y, baseR + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * empProg);
+      ctx.strokeStyle = empProg > 0.78 ? "#9e7bff" : "#72e6ff";
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+    }
+
+    // Pin-lock latch ticks showing sequence progress around the hub
+    if (state.mode === "playing" && state.sequence.length > 0) {
+      const total = state.sequence.length;
+      for (let i = 0; i < total; i++) {
+        const ang = -Math.PI / 2 + (i / total) * Math.PI * 2;
+        const filled = i < state.seqIndex;
+        const isCurrent = i === state.seqIndex;
+        const pinR = baseR - 6;
+        const px = HUB_X + Math.cos(ang) * pinR;
+        const py = HUB_Y + Math.sin(ang) * pinR;
+        ctx.beginPath();
+        ctx.arc(px, py, isCurrent ? 5.5 : 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = filled ? "#35d0c8" : isCurrent ? "#f6cf7f" : "rgba(158, 185, 190, 0.25)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
 
     // Contracting beat ring
     const beatR = 24 + (1 - state.beatPhase) * 34;

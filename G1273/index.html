@@ -17,7 +17,7 @@
 
       <div id="hud" class="hud-stats" aria-live="polite">
         <div class="stat-pill">
-          <span class="stat-label">WAVE</span>
+          <span class="stat-label" id="hud-stage-label">STAGE</span>
           <span id="hud-wave" class="stat-value">1</span>
         </div>
         <div class="stat-pill">
@@ -32,12 +32,12 @@
           <span class="stat-label">SEQ</span>
           <div id="hud-sequence" class="sequence-pips"></div>
         </div>
-        <div class="stat-pill emp-pill">
+        <div class="stat-pill emp-pill" id="hud-emp-pill">
           <span class="stat-label">EMP</span>
           <div class="emp-track">
             <div id="hud-emp-fill" class="emp-fill"></div>
           </div>
-          <span id="hud-emp-time" class="stat-value emp-time">8.5s</span>
+          <span id="hud-emp-time" class="stat-value emp-time">OFF</span>
         </div>
         <div class="stat-pill seals-pill" title="Aqueduct Integrity Seals">
           <span class="stat-label">SEALS</span>
@@ -63,35 +63,35 @@
         <!-- Start Overlay -->
         <section id="start-overlay" class="overlay">
           <div class="panel title-panel">
-            <div class="code-tag">G1273 // PHASE 2 PLAYFIELD</div>
+            <div class="code-tag">G1273 // GUIDED STARTER STAGE</div>
             <h1 class="game-title">HYDRA <span>SOLENOID</span></h1>
             <p class="tagline">
-              Pulse magnetic plungers inside braided delta aqueducts. Actuate pin locks in rapid rhythmic sequence while periodic EMP pulses lock your last-used switch — steer clear of silted floodgates.
+              Begin in a calm section of braided delta aqueducts. Practice pulsing the confluent-canal solenoids to actuate pin locks in rapid rhythmic sequence. Later hazards (EMP &amp; Silted Floodgates) stay inactive until you clear the starter stage.
             </p>
             <div class="legend-grid">
               <div class="legend-item">
                 <span class="swatch swatch-seq"></span>
                 <div>
-                  <strong>Pin Lock Target</strong>
-                  <small>Pulse the glowing solenoid on beat</small>
+                  <strong>Starter: Calm Flow</strong>
+                  <small>Follow the glowing brass target &amp; first hint</small>
                 </div>
               </div>
               <div class="legend-item">
                 <span class="swatch swatch-emp"></span>
                 <div>
-                  <strong>EMP Pin-Pulse</strong>
-                  <small>Locks your most recently used switch</small>
+                  <strong>EMP (Stage 2+)</strong>
+                  <small>Inactive during starter practice</small>
                 </div>
               </div>
               <div class="legend-item">
                 <span class="swatch swatch-silt"></span>
                 <div>
-                  <strong>Silted Floodgate</strong>
-                  <small>Ochre bars clog gate — avoid pulsing</small>
+                  <strong>Silt Gates (Stage 2+)</strong>
+                  <small>Inactive during starter practice</small>
                 </div>
               </div>
             </div>
-            <button id="start-btn" class="primary-btn" type="button">START OPERATION</button>
+            <button id="start-btn" class="primary-btn" type="button">START PRACTICE</button>
           </div>
         </section>
 
