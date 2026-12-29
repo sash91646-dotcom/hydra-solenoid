@@ -34,6 +34,8 @@ body {
   font-family: var(--font-ui);
   user-select: none;
   -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
 }
 
 /* 3-row reserved frame: top HUD | playfield stage | bottom instructions & Retry */

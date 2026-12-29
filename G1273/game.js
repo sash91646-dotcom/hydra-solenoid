@@ -1107,8 +1107,8 @@
     };
   }
 
-  function findNodeAt(lx, ly) {
-    const hitRadius = 44;
+  function findNodeAt(lx, ly, extraPad = 0) {
+    const hitRadius = CONFIG.radii.solenoidHit + extraPad;
     for (const n of state.nodes) {
       const dx = lx - n.x;
       const dy = ly - n.y;
