@@ -89,6 +89,7 @@
   const finalBest = document.getElementById("final-best");
   const finalWave = document.getElementById("final-wave");
   const finalCombo = document.getElementById("final-combo");
+  const finalBreakdown = document.getElementById("final-breakdown");
 
   // Safe localStorage helper
   function loadBestScore() {
@@ -726,6 +727,12 @@
     finalBest.textContent = String(state.bestScore);
     finalWave.textContent = String(state.wave);
     finalCombo.textContent = `x${state.maxCombo}`;
+    if (finalBreakdown) {
+      const totalHits = state.stats.perfect + state.stats.good + state.stats.earlyLate + state.stats.misses;
+      const weighted = state.stats.perfect * 1 + state.stats.good * 0.75 + state.stats.earlyLate * 0.35;
+      const acc = totalHits > 0 ? Math.round((weighted / totalHits) * 100) : 0;
+      finalBreakdown.textContent = `ACC ${acc}% • P:${state.stats.perfect} G:${state.stats.good} E/L:${state.stats.earlyLate} M:${state.stats.misses}`;
+    }
     gameoverOverlay.classList.remove("hidden");
   }
 
@@ -946,6 +953,7 @@
       syncHud();
     } else {
       node.errorFlash = 0.85;
+      state.stats.misses += 1;
       sfx.playWrong();
       state.combo = 1;
       state.shake = 5;
