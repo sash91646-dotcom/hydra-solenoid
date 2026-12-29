@@ -1232,7 +1232,14 @@
       n.glow = Math.max(0, n.glow - dt * 2.5);
       n.errorFlash = Math.max(0, n.errorFlash - dt * 3.2);
       if (n.empLockTimer > 0) n.empLockTimer = Math.max(0, n.empLockTimer - dt);
-      if (n.siltTimer > 0) n.siltTimer = Math.max(0, n.siltTimer - dt);
+      if (n.siltTimer > 0) {
+        const wasSilted = n.siltTimer > 0;
+        n.siltTimer = Math.max(0, n.siltTimer - dt);
+        if (wasSilted && n.siltTimer === 0) {
+          spawnRipple(n.x, n.y, "#35d0c8", 68);
+          addFloatText(n.x, n.y - 30, "GATE CLEAR", "#8ef2ec", 11);
+        }
+      }
       n.siltLevel += ((n.siltTimer > 0 ? 1 : 0) - n.siltLevel) * Math.min(1, dt * 7);
     }
 
@@ -1717,6 +1724,15 @@
       ctx.lineWidth = 2;
       ctx.fillRect(-w / 2, -h / 2, w, h);
       ctx.strokeRect(-w / 2, -h / 2, w, h);
+      // Rising ochre silt bubbles telegraphing active blockage
+      ctx.fillStyle = "rgba(255, 224, 163, 0.72)";
+      for (let i = 0; i < 3; i++) {
+        const bx = -4 + i * 4;
+        const by = h / 2 - 4 - ((state.time * 24 + i * 11) % (h - 6));
+        ctx.beginPath();
+        ctx.arc(bx, by, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (fg.state === "selected") {
       ctx.fillStyle = "rgba(246, 207, 127, 0.28)";
       ctx.strokeStyle = "#f6cf7f";
