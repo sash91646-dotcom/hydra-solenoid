@@ -13,8 +13,56 @@
   const playfieldStage = document.getElementById("playfield-stage");
 
   // Logical coordinate system (fixed 960x540 playfield)
-  const WORLD_W = 960;
-  const WORLD_H = 540;
+  const CONFIG = Object.freeze({
+    world: Object.freeze({ width: 960, height: 540, hubX: 480, hubY: 270, gridStep: 60 }),
+    radii: Object.freeze({ solenoid: 32, solenoidHit: 44, hubCore: 24, hubOuter: 54, hubHit: 56, pinLock: 7, pinOrbit: 48 }),
+    timing: Object.freeze({
+      starterBeatPeriod: 1.15,
+      baseBeatPeriod: 1.05,
+      minBeatPeriod: 0.62,
+      beatStepPerWave: 0.06,
+      onBeatWindow: 0.24,
+      maxDt: 0.05,
+    }),
+    hazards: Object.freeze({
+      baseEmpPeriod: 8.5,
+      minEmpPeriod: 4.8,
+      empStepPerWave: 0.45,
+      baseEmpLock: 3.2,
+      maxEmpLock: 4.8,
+      baseSiltCooldown: 4.4,
+      minSiltCooldown: 2.2,
+      siltDurationMin: 3.8,
+      siltDurationSpan: 1.4,
+      maxSiltedEarly: 1,
+      maxSiltedLate: 2,
+      lateSiltWave: 4,
+    }),
+    scoring: Object.freeze({ onBeatBase: 120, offBeatBase: 75, sequenceBonusPerWave: 250, maxCombo: 12, startingSeals: 3 }),
+    palette: Object.freeze({
+      bgInner: "#122b33",
+      bgMid: "#0a1b22",
+      bgOuter: "#061015",
+      masonry: "#333f3b",
+      waterDeep: "#0e3843",
+      waterMid: "#155564",
+      brass: "#e0b05e",
+      brassBright: "#f6cf7f",
+      teal: "#35d0c8",
+      empCyan: "#72e6ff",
+      empViolet: "#9e7bff",
+      silt: "#c58a3b",
+      danger: "#f06552",
+      textMain: "#eef5f2",
+      textMuted: "#9eb9be",
+    }),
+    storage: Object.freeze({
+      bestScoreKey: "hydra_solenoid_best",
+    }),
+  });
+
+  const WORLD_W = CONFIG.world.width;
+  const WORLD_H = CONFIG.world.height;
 
   // UI elements
   const hudStageLabel = document.getElementById("hud-stage-label");
@@ -42,7 +90,7 @@
   // Safe localStorage helper
   function loadBestScore() {
     try {
-      const val = parseInt(localStorage.getItem("hydra_solenoid_best") || "0", 10);
+      const val = parseInt(localStorage.getItem(CONFIG.storage.bestScoreKey) || "0", 10);
       return Number.isFinite(val) ? val : 0;
     } catch {
       return 0;
@@ -50,7 +98,7 @@
   }
   function saveBestScore(val) {
     try {
-      localStorage.setItem("hydra_solenoid_best", String(val));
+      localStorage.setItem(CONFIG.storage.bestScoreKey, String(val));
     } catch {
       // ignore storage errors
     }
@@ -185,8 +233,8 @@
   // 960x540 Braided Delta Aqueduct Topology
   // All coordinates are authored directly in 960x540 logical units.
   // ---------------------------------------------------------------------------
-  const HUB_X = 480;
-  const HUB_Y = 270;
+  const HUB_X = CONFIG.world.hubX;
+  const HUB_Y = CONFIG.world.hubY;
 
   const NODE_LAYOUT = [
     { id: 0, key: "1", code: "N1", label: "North Weir",     x: 245, y: 138 },
@@ -1080,6 +1128,7 @@
 
   // Lightweight read-only debug handle for corner/viewport & reset verification
   window.HYDRA_PLAYFIELD = {
+    config: CONFIG,
     logicalWidth: WORLD_W,
     logicalHeight: WORLD_H,
     mapPointerToLogical,
