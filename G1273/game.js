@@ -416,6 +416,8 @@
     combo: 1,
     maxCombo: 1,
     flushCharge: 0, // 0..100 manual purge valve charge
+    overdriveCharge: 0, // 0..100 pressure overdrive charge
+    overdriveTimer: 0,  // >0 when 2x Flow Overdrive is active
     stats: { perfect: 0, good: 0, earlyLate: 0, misses: 0 },
     lastTiming: null,
     seals: 3,
@@ -602,6 +604,8 @@
     state.combo = 1;
     state.maxCombo = 1;
     state.flushCharge = 0;
+    state.overdriveCharge = 0;
+    state.overdriveTimer = 0;
     state.stats = { perfect: 0, good: 0, earlyLate: 0, misses: 0 };
     state.lastTiming = null;
     state.seals = 3;
@@ -838,12 +842,22 @@
       spawnCanalPulse(node.id, pulseColor);
 
       const braidBonus = crossedBraid ? 80 : 0;
-      const gained = (timing.base + braidBonus) * state.combo;
+      const odMult = state.overdriveTimer > 0 ? 2 : 1;
+      const gained = (timing.base + braidBonus) * state.combo * odMult;
       state.lastBank = currentBank;
       state.score += gained;
       state.combo = Math.min(CONFIG.scoring.maxCombo, state.combo + timing.comboDelta);
       state.maxCombo = Math.max(state.maxCombo, state.combo);
       state.flushCharge = Math.min(100, state.flushCharge + (timing.label === "PERFECT" ? 28 : 16));
+      if (timing.label === "PERFECT" && state.overdriveTimer <= 0) {
+        state.overdriveCharge = Math.min(100, state.overdriveCharge + 25);
+        if (state.overdriveCharge >= 100) {
+          state.overdriveCharge = 0;
+          state.overdriveTimer = 6.0;
+          spawnRipple(HUB_X, HUB_Y, "#ffe08a", 220);
+          addFloatText(HUB_X, HUB_Y - 102, "FLOW OVERDRIVE x2!", "#ffe08a", 19);
+        }
+      }
 
       spawnRipple(node.x, node.y, pulseColor, timing.radius);
       spawnBurst(node.x, node.y, pulseColor, timing.burst, 128);
@@ -1298,6 +1312,9 @@
     state.shake = Math.max(0, state.shake - dt * 24);
     state.hubPulse = Math.max(0, state.hubPulse - dt * 2.8);
     state.beatPulse = Math.max(0, state.beatPulse - dt * 3.5);
+    if (state.overdriveTimer > 0 && state.mode === "playing") {
+      state.overdriveTimer = Math.max(0, state.overdriveTimer - dt);
+    }
 
     for (const n of state.nodes) {
       n.plunger = Math.max(0, n.plunger - dt * 5.2);
@@ -1940,6 +1957,15 @@
     const baseR = CONFIG.radii.hubOuter;
     const seqRatio =
       state.sequence.length > 0 ? Math.min(1, state.seqIndex / state.sequence.length) : 0;
+
+    // Golden halo when Flow Overdrive is active
+    if (state.overdriveTimer > 0) {
+      ctx.beginPath();
+      ctx.arc(HUB_X, HUB_Y, baseR + 18, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 224, 138, ${0.45 + 0.35 * Math.sin(state.time * 10)})`;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
 
     // Rotating outer brass gear ticks
     ctx.save();
