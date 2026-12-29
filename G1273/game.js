@@ -766,6 +766,7 @@
   }
 
   function addFloatText(x, y, text, color = "#eef5f2", size = 14) {
+    if (state.floatTexts.length > 24) state.floatTexts.shift();
     state.floatTexts.push({ x, y, text, color, size, life: 0, maxLife: 0.92 });
   }
 
@@ -791,6 +792,7 @@
   }
 
   function spawnRipple(x, y, color, maxRadius = 72) {
+    if (state.ripples.length > 28) state.ripples.shift();
     state.ripples.push({ x, y, r: 16, maxR: maxRadius, color, life: 0, maxLife: 0.48 });
   }
 
@@ -1227,7 +1229,8 @@
       return;
     }
 
-    const id = findNodeAt(p.x, p.y);
+    const extraPad = e.pointerType === "touch" ? 8 : 0;
+    const id = findNodeAt(p.x, p.y, extraPad);
     if (id >= 0) {
       dispatchAction("pulseCoil", id, "pointer");
     }
@@ -2380,7 +2383,7 @@
   // ---------------------------------------------------------------------------
   let lastNow = performance.now();
   function frame(now) {
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+    const dt = Math.min(CONFIG.timing.maxDt, Math.max(0.001, (now - lastNow) / 1000));
     lastNow = now;
     update(dt);
     render();
