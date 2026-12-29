@@ -75,6 +75,7 @@
   const hudEmpTime = document.getElementById("hud-emp-time");
   const hudSeals = document.getElementById("hud-seals");
   const ptrReadout = document.getElementById("ptr-readout");
+  const flushBtn = document.getElementById("flush-btn");
   const muteBtn = document.getElementById("mute-btn");
   const retryBtn = document.getElementById("retry-btn");
 
@@ -412,6 +413,7 @@
     bestScore: loadBestScore(),
     combo: 1,
     maxCombo: 1,
+    flushCharge: 0, // 0..100 manual purge valve charge
     stats: { perfect: 0, good: 0, earlyLate: 0, misses: 0 },
     lastTiming: null,
     seals: 3,
@@ -586,6 +588,7 @@
     state.score = 0;
     state.combo = 1;
     state.maxCombo = 1;
+    state.flushCharge = 0;
     state.stats = { perfect: 0, good: 0, earlyLate: 0, misses: 0 };
     state.lastTiming = null;
     state.seals = 3;
@@ -825,6 +828,7 @@
       state.score += gained;
       state.combo = Math.min(CONFIG.scoring.maxCombo, state.combo + timing.comboDelta);
       state.maxCombo = Math.max(state.maxCombo, state.combo);
+      state.flushCharge = Math.min(100, state.flushCharge + (timing.label === "PERFECT" ? 28 : 16));
 
       spawnRipple(node.x, node.y, pulseColor, timing.radius);
       spawnBurst(node.x, node.y, pulseColor, timing.burst, 128);
@@ -900,6 +904,31 @@
   // ---------------------------------------------------------------------------
   // HUD Sync
   // ---------------------------------------------------------------------------
+  function triggerFlushValve() {
+    if (state.mode !== "playing" || state.flushCharge < 100) return false;
+    state.flushCharge = 0;
+    let cleared = 0;
+    for (const n of state.nodes) {
+      if (n.siltTimer > 0) {
+        n.siltTimer = 0;
+        cleared += 1;
+        spawnRipple(n.x, n.y, "#35d0c8", 84);
+      }
+      if (n.empLockTimer > 0) {
+        n.empLockTimer = Math.max(0, n.empLockTimer - 2.5);
+        cleared += 1;
+        spawnRipple(n.x, n.y, "#72e6ff", 84);
+      }
+    }
+    state.empTimer = Math.min(state.empPeriod, state.empTimer + 2.0);
+    spawnRipple(HUB_X, HUB_Y, "#35d0c8", 210);
+    sfx.playSequenceClear();
+    addFloatText(HUB_X, HUB_Y - 76, cleared > 0 ? "DELTA FLUSHED!" : "PRESSURE BOOST", "#35d0c8", 18);
+    syncPartStates();
+    syncHud();
+    return true;
+  }
+
   function syncHud() {
     if (hudStageLabel) {
       hudStageLabel.textContent = state.starterMode ? "CALM" : "STAGE";
@@ -907,6 +936,12 @@
     hudWave.textContent = state.starterMode ? "1" : String(state.wave);
     hudScore.textContent = String(state.score);
     hudCombo.textContent = `x${state.combo}`;
+    if (flushBtn) {
+      const pct = Math.round(state.flushCharge);
+      flushBtn.textContent = pct >= 100 ? "FLUSH [F]" : `FLUSH ${pct}%`;
+      flushBtn.style.borderColor = pct >= 100 ? "#35d0c8" : "";
+      flushBtn.style.color = pct >= 100 ? "#35d0c8" : "";
+    }
     if (hudEmpPill) {
       hudEmpPill.classList.toggle("inactive", state.starterMode);
     }
@@ -1042,6 +1077,8 @@
         muteBtn.textContent = muted ? "OFF" : "SFX";
         return true;
       }
+      case "flush":
+        return triggerFlushValve();
       default:
         return false;
     }
@@ -1124,6 +1161,11 @@
       return;
     }
 
+    if (e.key === "f" || e.key === "F") {
+      dispatchAction("flush", null, "keyboard");
+      return;
+    }
+
     const idx = parseInt(e.key, 10) - 1;
     if (idx >= 0 && idx < state.nodes.length && state.mode === "playing") {
       dispatchAction("pulseCoil", idx, "keyboard");
@@ -1144,6 +1186,7 @@
   restartBtn.addEventListener("click", () => dispatchAction("retry", null, "pointer"));
   retryBtn.addEventListener("click", () => dispatchAction("retry", null, "pointer"));
   muteBtn.addEventListener("click", () => dispatchAction("toggleMute", null, "pointer"));
+  if (flushBtn) flushBtn.addEventListener("click", () => dispatchAction("flush", null, "pointer"));
 
   window.addEventListener("resize", fitCanvasToStage);
   fitCanvasToStage();
