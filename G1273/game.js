@@ -1661,6 +1661,9 @@
     }
     ctx.globalAlpha = 1;
 
+    // Linear rhythmic metronome pulse gauge below the hub
+    drawMetronomeGauge();
+
     // Subtle brass corner fiducial marks for 960x540 bounds verification
     drawCornerFiducials();
 
@@ -1697,6 +1700,58 @@
       ctx.lineWidth = 1.5;
       ctx.strokeRect(-w / 2, -h / 2, w, h);
     }
+    ctx.restore();
+  }
+
+  function drawMetronomeGauge() {
+    const gw = 260;
+    const gh = 10;
+    const gx = HUB_X - gw / 2;
+    const gy = 488;
+    const half = gw / 2;
+    const beatDist = Math.min(state.beatPhase, 1 - state.beatPhase);
+    const inPerfect = beatDist <= 0.13;
+    const inGood = beatDist <= 0.25;
+
+    ctx.save();
+    // Recessed brass trough
+    ctx.fillStyle = "rgba(8, 22, 28, 0.85)";
+    ctx.strokeStyle = "rgba(214, 169, 92, 0.35)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(gx, gy, gw, gh, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    // GOOD window band
+    ctx.fillStyle = "rgba(53, 208, 200, 0.22)";
+    ctx.fillRect(HUB_X - half * 0.25 * 2, gy + 1.5, half * 0.5 * 2, gh - 3);
+
+    // PERFECT window band
+    ctx.fillStyle = inPerfect ? "rgba(255, 224, 138, 0.6)" : "rgba(246, 207, 127, 0.34)";
+    ctx.fillRect(HUB_X - half * 0.13 * 2, gy + 1.5, half * 0.26 * 2, gh - 3);
+
+    // Symmetric gliding beat pips converging onto center sweet spot
+    const travel = (1 - state.beatPhase) * half;
+    const pipColor = inPerfect ? "#ffe08a" : inGood ? "#35d0c8" : "#9eb9be";
+    ctx.fillStyle = pipColor;
+    for (const dir of [-1, 1]) {
+      const px = HUB_X + dir * travel;
+      ctx.beginPath();
+      ctx.roundRect(px - 3, gy - 3, 6, gh + 6, 3);
+      ctx.fill();
+    }
+
+    // Center sweet-spot needle
+    ctx.fillStyle = inPerfect ? "#fff7da" : "#f6cf7f";
+    ctx.fillRect(HUB_X - 1.5, gy - 5, 3, gh + 10);
+
+    // Compact label
+    ctx.font = "700 8.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.fillStyle = "rgba(158, 185, 190, 0.68)";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(state.mode === "playing" ? "RHYTHM BEAT" : "BEAT PREVIEW", HUB_X, gy - 6);
     ctx.restore();
   }
 
