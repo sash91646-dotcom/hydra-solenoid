@@ -770,6 +770,10 @@
   }
 
   function spawnBurst(x, y, color, count = 12, speed = 105) {
+    // Cap particle pool to preserve smooth 60fps even during rapid chains
+    if (state.particles.length > 140) {
+      state.particles.splice(0, Math.min(count, state.particles.length - 100));
+    }
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
       const spd = speed * (0.45 + Math.random() * 0.8);
@@ -778,8 +782,8 @@
         y,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        size: 1.8 + Math.random() * 2.6,
-        color,
+        size: 1.8 + Math.random() * 2.8,
+        color: i % 4 === 0 ? "#fff6dc" : color,
         life: 0,
         maxLife: 0.34 + Math.random() * 0.28,
       });
