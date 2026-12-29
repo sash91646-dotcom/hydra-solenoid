@@ -1612,6 +1612,11 @@
     return off;
   }
 
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   function render() {
     ctx.save();
 
@@ -1619,8 +1624,8 @@
       backdropCanvas = buildBackdropCanvas();
     }
 
-    // Subtle micro-shake
-    if (state.shake > 0) {
+    // Subtle micro-shake (disabled automatically when reduced-motion is preferred)
+    if (!reducedMotion && state.shake > 0) {
       ctx.fillStyle = CONFIG.palette.bgOuter;
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
       ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
