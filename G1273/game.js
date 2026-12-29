@@ -1499,6 +1499,23 @@
       }
     }
 
+    // Animated curved shimmer bands showing unmistakable left-to-right flow
+    ctx.save();
+    ctx.setLineDash([14, 28]);
+    ctx.lineDashOffset = -(state.time * (state.mode === "playing" ? 46 : 24));
+    ctx.lineCap = "round";
+    for (const c of CANALS) {
+      const isSilted = c.node !== null && state.nodes[c.node].siltLevel > 0.35;
+      drawCanalPath(c);
+      ctx.strokeStyle = isSilted
+        ? "rgba(218, 162, 78, 0.24)"
+        : "rgba(156, 236, 238, 0.16)";
+      ctx.lineWidth = Math.max(2, c.width * 0.16);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+
     // Animated water streamlines
     for (const d of state.flowDots) {
       const c = CANALS[d.canalIndex];
@@ -1511,6 +1528,39 @@
         : `rgba(146, 239, 235, ${d.alpha})`;
       ctx.fill();
     }
+
+    // Upstream intake weir spillways & animated foam crests
+    const intakeYs = [118, 270, 422];
+    ctx.save();
+    for (let i = 0; i < intakeYs.length; i++) {
+      const wy = intakeYs[i];
+      // Stone weir lip
+      ctx.fillStyle = "rgba(214, 180, 118, 0.28)";
+      ctx.fillRect(10, wy - 19, 5, 38);
+      // Oscillating foam arcs
+      const waveOff = (state.time * 28 + i * 9) % 24;
+      ctx.strokeStyle = "rgba(205, 248, 246, 0.32)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(18 + waveOff, wy - 12);
+      ctx.quadraticCurveTo(25 + waveOff, wy, 18 + waveOff, wy + 12);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(170, 238, 236, 0.18)";
+      ctx.beginPath();
+      ctx.moveTo(18 + ((waveOff + 12) % 24), wy - 9);
+      ctx.quadraticCurveTo(23 + ((waveOff + 12) % 24), wy, 18 + ((waveOff + 12) % 24), wy + 9);
+      ctx.stroke();
+
+      // Downstream estuary discharge ripples (right edge)
+      const disPhase = (state.time * 0.9 + i * 0.33) % 1;
+      const disR = 8 + disPhase * 22;
+      ctx.strokeStyle = `rgba(146, 239, 235, ${(1 - disPhase) * 0.28})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(WORLD_W - 8, wy, disR, Math.PI * 0.65, Math.PI * 1.35);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // Central manifold hub
     drawCentralHub();
